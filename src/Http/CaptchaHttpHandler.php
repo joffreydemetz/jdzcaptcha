@@ -5,6 +5,7 @@ namespace JDZ\Captcha\Http;
 use JDZ\Captcha\Captcha;
 use JDZ\Captcha\CaptchaResponse;
 use JDZ\Captcha\Exception\CaptchaException;
+use JDZ\Captcha\Input;
 
 /**
  * The HTTP layer 2.x dropped, so consumers stop rewriting it: the widget's
@@ -23,6 +24,9 @@ use JDZ\Captcha\Exception\CaptchaException;
  */
 class CaptchaHttpHandler
 {
+  /**
+   * Wraps a Captcha whose init() has been called.
+   */
   public function __construct(private Captcha $captcha) {}
 
   /**
@@ -52,11 +56,16 @@ class CaptchaHttpHandler
     }
   }
 
+  /**
+   * Builds the image result; image() maps the exceptions it throws to a status.
+   *
+   * @throws CaptchaException When the image was already requested or no live puzzle exists under the id.
+   */
   private function imageResult(string $rawPayload): HttpResult
   {
     $payload = $this->payload($rawPayload);
 
-    if (!isset($payload['i']) || !is_numeric($payload['i'])) {
+    if (null === ($identifier = Input::int($payload['i'] ?? null))) {
       return new HttpResult(400);
     }
 
@@ -64,7 +73,7 @@ class CaptchaHttpHandler
       return new HttpResult(400);
     }
 
-    $image = $this->captcha->getImage((int) $payload['i']);
+    $image = $this->captcha->getImage($identifier);
 
     if (false === $image) {
       return new HttpResult(400);
@@ -72,7 +81,6 @@ class CaptchaHttpHandler
 
     ob_start();
     imagepng($image);
-    imagedestroy($image);
 
     return new HttpResult(200, (string) ob_get_clean(), [
       'content-type' => 'image/png',
@@ -92,7 +100,10 @@ class CaptchaHttpHandler
       $body = json_decode($rawBody, true);
       $payload = $this->payload(\is_array($body) ? (string) ($body['payload'] ?? '') : '');
 
-      if (!isset($payload['a'], $payload['i']) || !is_numeric($payload['a']) || !is_numeric($payload['i'])) {
+      $action = Input::int($payload['a'] ?? null);
+      $identifier = Input::int($payload['i'] ?? null);
+
+      if (null === $action || null === $identifier) {
         return new HttpResult(400);
       }
 
@@ -100,10 +111,10 @@ class CaptchaHttpHandler
         return new HttpResult(400);
       }
 
-      switch ((int) $payload['a']) {
+      switch ($action) {
         // requesting the image hashes
         case 1:
-          $data = $this->captcha->getCaptchaData((string) $this->captcha->config->get('theme'), (int) $payload['i']);
+          $data = $this->captcha->getCaptchaData((string) $this->captcha->getConfig()->get('theme'), $identifier);
 
           return new HttpResult(200, $data, ['content-type' => 'text/plain']);
 
@@ -117,7 +128,7 @@ class CaptchaHttpHandler
 
           // captcha interaction time expired
         case 3:
-          $this->captcha->invalidate((int) $payload['i']);
+          $this->captcha->invalidate($identifier);
 
           return new HttpResult(200);
       }

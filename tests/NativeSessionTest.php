@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
  */
 class NativeSessionTest extends TestCase
 {
-  private const INI = ['session.save_path', 'session.use_cookies', 'session.cache_limiter'];
+  private const INI = ['session.save_path', 'session.use_cookies', 'session.cache_limiter', 'session.use_strict_mode'];
 
   private ?array $savedSession = null;
   private array $savedIni = [];
@@ -68,6 +68,8 @@ class NativeSessionTest extends TestCase
 
   public function testJoinsAnAlreadyActiveSession(): void
   {
+    // PHP 8.6 turns session.use_strict_mode on: an id the store never issued is replaced
+    ini_set('session.use_strict_mode', '0');
     session_id('jdzcaptchatest');
     session_start();
     $_SESSION['app.user'] = 12;

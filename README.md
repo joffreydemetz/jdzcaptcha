@@ -2,15 +2,15 @@
 
 A PHP icon-based CAPTCHA library. Instead of distorted text, users identify and select the image displayed the least number of times in a randomized grid of icons.
 
-See [jdzcaptcha.joffreydemetz.com](https://jdzcaptcha.joffreydemetz.com) for more information on the PHP/JS implementation.
+See [jdzcaptcha.joffreydemetz.com](https://jdzcaptcha.joffreydemetz.com) for more information on the PHP/JS implementation. The browser widget is the npm package [`jdzcaptcha`](https://www.npmjs.com/package/jdzcaptcha) (source: [jizy-captcha](https://github.com/joffreydemetz/jizy-captcha)); this package is its server side.
 
 ## Requirements
 
-- PHP >= 8.2
+- PHP >= 8.2, tested on 8.2 to 8.6 (3.0.0 will require PHP 8.5: see [UPGRADE.md](UPGRADE.md))
 - GD extension (`ext-gd`)
 - [`jdz/data`](https://jdz.joffreydemetz.com/data) ^2.0
-- `symfony/yaml` ^7.4
-- Optional: `symfony/http-foundation` for the `SymfonySession` adapter
+- `symfony/yaml` ^7.4.23
+- Optional: `symfony/http-foundation` ^7.4.27 for the `SymfonySession` adapter
 
 ## Installation
 
@@ -133,11 +133,15 @@ You can also implement `CaptchaSessionInterface` for any other framework.
 
 ## Configuration
 
-Pass options to `CaptchaConfig` or load from a YAML file:
+`CaptchaConfig` starts from the defaults of `assets/config.yml`. Change an option with `set()` (dot notation), or merge a YAML file over the defaults with `loadFromFile()`; read the configuration back from a `Captcha` with `getConfig()`:
 
 ```php
 $config = new CaptchaConfig();
 $config->loadFromFile('/path/to/config.yaml');
+$config->set('iconPath', __DIR__ . '/assets/icons');
+
+$captcha = new Captcha($config);
+$tokenField = $captcha->getConfig()->get('fields.token');
 ```
 
 ### Available Options
@@ -145,6 +149,9 @@ $config->loadFromFile('/path/to/config.yaml');
 | Option | Default | Description |
 |--------|---------|-------------|
 | `lang` | `'en'` | Language code |
+| `nameSpace` | `'jdzcaptcha'` | Prefix of the session keys |
+| `iconPath` | `''` | Folder of the icon sets: `<iconPath>/<series>/<theme>/icon-1.png` … `icon-<n>.png`, at least 10; other files are ignored |
+| `placeholder` | `''` | The PNG the icons are drawn on |
 | `token` | `true` | Enable CSRF token validation |
 | `series` | `'streamline'` | Icon package |
 | `theme` | `'light'` | Color variant (`light`, `dark`) |
@@ -162,12 +169,19 @@ $config->loadFromFile('/path/to/config.yaml');
 | `security.clickDelay` | `500` | Min delay between clicks (ms) |
 | `security.hoverDetection` | `true` | Detect hover behavior |
 | `security.invalidateTime` | `12000` | Captcha expiration time (ms) |
+| `security.*` | | Also `enableInitialMessage`, `initializeDelay`, `selectionResetDelay`, `loadingAnimationDelay` (widget timings, ms) |
+| `fields.selection`, `fields.id`, `fields.honeypot`, `fields.token` | `_jdzc-hf-se`, `_jdzc-hf-id`, `_jdzc-hf-hp`, `_jdzc-token` | Names of the hidden form fields `validate()` reads |
+| `messages.*` | English | The error messages of `validate()` and the widget's texts |
+| `sizes.<n>` | `5`–`8` | Per number of icons: `size` (px) and `correctMax` (how many times the answer may be shown) |
+| `themes.<theme>.border` | | `[r, g, b]` of the divider lines for a theme (else `container.border`, else light grey) |
+| `fontFamily`, `credits`, `debug` | `''`, `show`, `false` | Passed to the widget |
 
 ## Security Features
 
 - **CSRF token protection** - Configurable token-based protection
 - **Honeypot field** - Hidden field to detect bots
-- **Attempt limiting** - Configurable max attempts with timeout; a wrong answer (a click or a form post) spends the puzzle, so each puzzle gets one try and the widget loads a new one
+- **Attempt limiting** - `attempts.amount` wrong answers lock the session for `attempts.timeout` seconds, whatever the puzzle id; a wrong answer (a click or a form post) spends the puzzle, so each puzzle gets one try and the widget loads a new one. The count belongs to the session: a client that drops its session cookie starts a new one
+- **Puzzle cap** - A session keeps at most 10 puzzles; a new one drops the oldest
 - **Click delay** - Minimum delay between clicks to deter automation
 - **Hover detection** - Detects human mouse behavior
 - **Session expiration** - Captcha data expires after 30 minutes
@@ -175,7 +189,7 @@ $config->loadFromFile('/path/to/config.yaml');
 
 ## Frontend Integration
 
-Retrieve the JavaScript configuration for the frontend:
+The widget is the npm package [`jdzcaptcha`](https://www.npmjs.com/package/jdzcaptcha): it loads its configuration from `loaderPath` and talks to `path` (see HTTP Endpoints). Retrieve the JavaScript configuration and the token for the page:
 
 ```php
 $jsConfig = $captcha->getJsConfig(); // returns only non-default values
@@ -190,11 +204,7 @@ composer test
 
 ## Changelog
 
-- **2.2.2** - **Security**: a wrong answer spends the puzzle. A wrong click (`setSelectedAnswer()`) or a wrong form post (`validate()`) drops the puzzle's icons and answer, so the same id answered again is refused (`validate()`: code 4, "Invalid Captcha ID"); the attempt is counted either way, and the widget's next puzzle carries the count and the lock. A bot gets one try per puzzle and `attempts.amount` puzzles per lock window. `SymfonySession::has()` reads a stored `null` as absent, like the Native and PSR adapters. No widget change: jizy-captcha already reloads a puzzle after a wrong answer.
-- **2.2.1** - Answers are refused while the captcha is locked out, and every wrong answer past the limit locks again; a malformed or out-of-range click is a wrong answer instead of a PHP error; session cleaning quotes the namespace.
-- **2.2.0** - `CaptchaHttpHandler::image()` maps unexpected failures to 400.
-- **2.1.0** - HTTP layer: `Http\CaptchaHttpHandler` + `Http\HttpResult`.
-- **2.0.4 / 2.0.5** - MIT license.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 3.0.0 changes.
 
 ## Acknowledgements
 

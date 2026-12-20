@@ -312,11 +312,10 @@ class CaptchaTest extends TestCase
   {
     [$captcha, $session] = $this->createInitializedCaptcha();
 
-    // Simulate a timeout state
-    $session->set('jdzcaptcha.1', [
+    // Simulate a timeout state (2.3.0: one entry per session, not per puzzle)
+    $session->set('jdzcaptcha.attempts', [
       'attemptsTimeout' => time() + 30, // 30 seconds remaining
       'attempts' => 3,
-      'ts' => time(),
     ]);
 
     $result = $captcha->getCaptchaData('light', 1);
@@ -330,17 +329,15 @@ class CaptchaTest extends TestCase
   public function testGetCaptchaDataLiftsAnExpiredLock(): void
   {
     [$captcha, $session] = $this->createInitializedCaptcha();
-    $session->set('jdzcaptcha.1', [
+    $session->set('jdzcaptcha.attempts', [
       'attempts' => 3,
       'attemptsTimeout' => time() - 1,
-      'ts' => time() - 61,
     ]);
 
     $this->assertSame(['id' => 1], json_decode(base64_decode($captcha->getCaptchaData('light', 1)), true));
 
+    $this->assertSame(['attempts' => 0, 'attemptsTimeout' => 0], $session->get('jdzcaptcha.attempts'));
     $puzzle = $session->get('jdzcaptcha.1');
-    $this->assertSame(0, $puzzle['attempts']);
-    $this->assertSame(0, $puzzle['attemptsTimeout']);
     $this->assertGreaterThan(0, $puzzle['correctId']);
   }
 
@@ -361,8 +358,8 @@ class CaptchaTest extends TestCase
     for ($attempt = 1; $attempt < $amount; $attempt++) {
       $captcha->getCaptchaData('light', 1);
       $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, false)));
-      $this->assertSame($attempt, $session->get('jdzcaptcha.1')['attempts']);
-      $this->assertArrayNotHasKey('attemptsTimeout', $session->get('jdzcaptcha.1'));
+      $this->assertSame($attempt, $session->get('jdzcaptcha.attempts')['attempts']);
+      $this->assertArrayNotHasKey('attemptsTimeout', $session->get('jdzcaptcha.attempts'));
     }
 
     $captcha->getCaptchaData('light', 1);
@@ -370,7 +367,7 @@ class CaptchaTest extends TestCase
     $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, false)));
     $after = time();
 
-    $locked = $session->get('jdzcaptcha.1');
+    $locked = $session->get('jdzcaptcha.attempts');
     $this->assertSame($amount, $locked['attempts']);
     $this->assertGreaterThanOrEqual($before + $timeout, $locked['attemptsTimeout']);
     $this->assertLessThanOrEqual($after + $timeout, $locked['attemptsTimeout']);
@@ -383,7 +380,7 @@ class CaptchaTest extends TestCase
     $this->assertSame(1, $reply['error']);
     $this->assertGreaterThanOrEqual(($locked['attemptsTimeout'] - $after) * 1000, $reply['data']);
     $this->assertLessThanOrEqual(($locked['attemptsTimeout'] - $before) * 1000, $reply['data']);
-    $this->assertSame($locked, $session->get('jdzcaptcha.1'));
+    $this->assertSame($locked, $session->get('jdzcaptcha.attempts'));
   }
 
   public function testAZeroTimeoutNeverLocks(): void
@@ -395,8 +392,8 @@ class CaptchaTest extends TestCase
       $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, false)));
     }
 
-    $this->assertSame(4, $session->get('jdzcaptcha.1')['attempts']);
-    $this->assertArrayNotHasKey('attemptsTimeout', $session->get('jdzcaptcha.1'));
+    $this->assertSame(4, $session->get('jdzcaptcha.attempts')['attempts']);
+    $this->assertArrayNotHasKey('attemptsTimeout', $session->get('jdzcaptcha.attempts'));
     $this->assertSame(['id' => 1], json_decode(base64_decode($captcha->getCaptchaData('light', 1)), true));
   }
 
@@ -430,7 +427,7 @@ class CaptchaTest extends TestCase
     // Verify session updated
     $updatedData = $session->get('jdzcaptcha.1');
     $this->assertTrue($updatedData['completed']);
-    $this->assertEquals(0, $updatedData['attempts']);
+    $this->assertEquals(0, $session->get('jdzcaptcha.attempts')['attempts']);
   }
 
   public function testSetSelectedAnswerIncorrect(): void
@@ -466,7 +463,7 @@ class CaptchaTest extends TestCase
 
     $updatedData = $session->get('jdzcaptcha.1');
     $this->assertFalse($updatedData['completed']);
-    $this->assertEquals(1, $updatedData['attempts']);
+    $this->assertEquals(1, $session->get('jdzcaptcha.attempts')['attempts']);
   }
 
   /**
@@ -489,7 +486,8 @@ class CaptchaTest extends TestCase
     $this->assertArrayNotHasKey('iconIds', $slot);
     $this->assertSame(0, $slot['correctId']);
     $this->assertFalse($slot['completed']);
-    $this->assertSame(1, $slot['attempts'], 'the late answer is not counted: there is nothing left to answer');
+    $this->assertArrayNotHasKey('attempts', $slot, '2.3.0: the count is per session');
+    $this->assertSame(1, $session->get('jdzcaptcha.attempts')['attempts'], 'the late answer is not counted: there is nothing left to answer');
 
     $this->assertThrows(fn() => $captcha->getImage(1), CaptchaException::class, 403, 'Invalid captcha state');
   }
@@ -502,7 +500,7 @@ class CaptchaTest extends TestCase
 
     $captcha->getCaptchaData('light', 1);
 
-    $this->assertSame(1, $session->get('jdzcaptcha.1')['attempts']);
+    $this->assertSame(1, $session->get('jdzcaptcha.attempts')['attempts']);
     $this->assertTrue($captcha->setSelectedAnswer($this->answer($session, 1, true)));
   }
 
@@ -703,7 +701,7 @@ class CaptchaTest extends TestCase
 
     $post['_jdzc-hf-se'] = $right;
     $this->assertThrows(fn() => $captcha->validate($post), CaptchaValidationException::class, 4, 'Invalid Captcha ID');
-    $this->assertSame(1, $session->get('jdzcaptcha.1')['attempts']);
+    $this->assertSame(1, $session->get('jdzcaptcha.attempts')['attempts']);
   }
 
   public function testWrongFormPostsLockLikeWrongClicks(): void
@@ -720,7 +718,7 @@ class CaptchaTest extends TestCase
     $before = time();
     $this->assertThrows(fn() => $captcha->validate($post), CaptchaValidationException::class, 1, "You've selected the wrong image.");
 
-    $this->assertGreaterThanOrEqual($before + 60, $session->get('jdzcaptcha.1')['attemptsTimeout']);
+    $this->assertGreaterThanOrEqual($before + 60, $session->get('jdzcaptcha.attempts')['attemptsTimeout']);
     $this->assertSame(1, json_decode(base64_decode($captcha->getCaptchaData('light', 1)), true)['error']);
   }
 
@@ -768,13 +766,13 @@ class CaptchaTest extends TestCase
 
     // a live puzzle under a lock (a wrong answer now spends the puzzle, so the
     // state is seeded: the lock must hold on its own)
-    $locked = $session->get('jdzcaptcha.1');
-    $locked['attempts'] = 2;
-    $locked['attemptsTimeout'] = time() + 60;
-    $session->set('jdzcaptcha.1', $locked);
+    $locked = ['attempts' => 2, 'attemptsTimeout' => time() + 60];
+    $session->set('jdzcaptcha.attempts', $locked);
+    $puzzle = $session->get('jdzcaptcha.1');
 
     $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, true)));
-    $this->assertSame($locked, $session->get('jdzcaptcha.1'), 'a refused answer changes nothing');
+    $this->assertSame($locked, $session->get('jdzcaptcha.attempts'), 'a refused answer changes nothing');
+    $this->assertSame($puzzle, $session->get('jdzcaptcha.1'));
   }
 
   /**
@@ -789,15 +787,12 @@ class CaptchaTest extends TestCase
 
     // a live puzzle past the limit whose lock ran out (seeded: a wrong answer
     // now spends the puzzle, and getCaptchaData() resets an expired count)
-    $expired = $session->get('jdzcaptcha.1');
-    $expired['attempts'] = 2;
-    $expired['attemptsTimeout'] = time() - 1;
-    $session->set('jdzcaptcha.1', $expired);
+    $session->set('jdzcaptcha.attempts', ['attempts' => 2, 'attemptsTimeout' => time() - 1]);
 
     $before = time();
     $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, false)));
 
-    $relocked = $session->get('jdzcaptcha.1');
+    $relocked = $session->get('jdzcaptcha.attempts');
     $this->assertSame(3, $relocked['attempts']);
     $this->assertGreaterThanOrEqual($before + 60, $relocked['attemptsTimeout']);
   }
@@ -840,7 +835,7 @@ class CaptchaTest extends TestCase
     $captcha->getCaptchaData('light', 1);
 
     $this->assertFalse($captcha->setSelectedAnswer(array_merge($this->answer($session, 1, true), $changes)));
-    $this->assertSame($attempts, $session->get('jdzcaptcha.1')['attempts'] ?? 0);
+    $this->assertSame($attempts, $session->get('jdzcaptcha.attempts')['attempts'] ?? 0);
   }
 
   public function testAnAnswerForAPuzzleThatDoesNotExistIsRefused(): void
@@ -874,5 +869,121 @@ class CaptchaTest extends TestCase
 
     $this->assertFalse($session->has($nameSpace . '.7'));
     $this->assertTrue($session->has($appKey));
+  }
+
+  /** 2.3.0 (Q1): the count is per session: a bot asking for a new id each time used to start from 0 */
+  public function testANewIdDoesNotResetTheCount(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha(['attempts.amount' => 2, 'attempts.timeout' => 60]);
+
+    $captcha->getCaptchaData('light', 1);
+    $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 1, false)));
+
+    $captcha->getCaptchaData('light', 2);
+    $this->assertFalse($captcha->setSelectedAnswer($this->answer($session, 2, false)));
+
+    $this->assertSame(1, json_decode(base64_decode($captcha->getCaptchaData('light', 3)), true)['error']);
+  }
+
+  /** 2.3.0 (Q1): init() keeps the session's count (it removed every entry without a ts) */
+  public function testInitKeepsTheCount(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha();
+    $session->set('jdzcaptcha.attempts', ['attempts' => 2]);
+
+    $captcha->init();
+
+    $this->assertSame(['attempts' => 2], $session->get('jdzcaptcha.attempts'));
+  }
+
+  /** 2.3.0 (Q1): at most 10 live puzzles per session, the oldest dropped first (a slot per id used to pile up for 30 min) */
+  public function testLivePuzzlesAreCapped(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha();
+
+    for ($id = 1; $id <= 15; $id++) {
+      $session->set('jdzcaptcha.' . $id, ['ts' => time() - 100 + $id]);
+    }
+    $captcha->getCaptchaData('light', 99);
+
+    $slots = array_keys(array_filter($session->all(), fn($key) => preg_match('/^jdzcaptcha\.\d+$/', (string) $key), \ARRAY_FILTER_USE_KEY));
+    $this->assertCount(10, $slots);
+    $this->assertContains('jdzcaptcha.99', $slots);
+    $this->assertNotContains('jdzcaptcha.6', $slots, 'the oldest go first');
+    $this->assertContains('jdzcaptcha.7', $slots);
+  }
+
+  /** 2.3.0: only the icon-<n>.png files count (an extra file made some puzzles draw a missing icon) */
+  public function testInitCountsOnlyTheIconFiles(): void
+  {
+    $this->makeIconSet('light', 10, [0, 0, 0]);
+    file_put_contents($this->tempDir . '/streamline/light/Thumbs.db', 'x');
+    file_put_contents($this->tempDir . '/streamline/light/icon-big.png', 'x');
+    [$captcha, , $config] = $this->createCaptcha(['iconPath' => $this->tempDir]);
+
+    $captcha->init();
+
+    $this->assertSame(10, $config->getInt('nbIcons'));
+  }
+
+  /** 2.3.0: icon amounts are ints (floor() / ceil() gave floats, compared with ===) */
+  public function testIconAmountsAreInts(): void
+  {
+    [$captcha] = $this->createInitializedCaptcha();
+    $method = new \ReflectionMethod($captcha, 'calculateIconAmounts');
+
+    for ($i = 0; $i < 40; $i++) {
+      foreach ([[7, 1], [8, 2], [6, 1], [5, 2]] as [$count, $smallest]) {
+        foreach ($method->invoke($captcha, $count, $smallest) as $amount) {
+          $this->assertIsInt($amount);
+        }
+      }
+    }
+  }
+
+  /** 2.3.0: a click reported with a fraction of a pixel still counts */
+  public function testAFractionalClickCounts(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha();
+    $captcha->getCaptchaData('light', 1);
+    $answer = $this->answer($session, 1, true);
+    $answer['x'] += 0.5;
+
+    $this->assertTrue($captcha->setSelectedAnswer($answer));
+  }
+
+  /** 2.3.0: a number no int can hold is refused, without PHP 8.5's "not representable" warning */
+  public function testAnOutOfRangeNumberIsRefused(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha();
+    $captcha->getCaptchaData('light', 1);
+    $answer = $this->answer($session, 1, true);
+
+    $this->assertFalse($captcha->setSelectedAnswer(['x' => 1e30] + $answer));
+    $this->assertFalse($captcha->setSelectedAnswer(['i' => 1e30] + $answer));
+    $this->assertTrue($captcha->setSelectedAnswer($answer), 'nothing was spent');
+  }
+
+  /** 2.3.0: negative ids count against the cap too (the widget never sends one, a client can) */
+  public function testNegativeIdsAreCappedToo(): void
+  {
+    [$captcha, $session] = $this->createInitializedCaptcha();
+
+    for ($id = -1; $id >= -15; $id--) {
+      $captcha->getCaptchaData('light', $id);
+    }
+
+    $slots = array_filter($session->all(), fn($key) => preg_match('/^jdzcaptcha\.-?\d+$/', (string) $key), \ARRAY_FILTER_USE_KEY);
+    $this->assertCount(10, $slots);
+    $this->assertArrayHasKey('jdzcaptcha.-15', $slots);
+  }
+
+  /** 2.3.0: a token posted as an array is a wrong token (code 6), not a TypeError */
+  public function testAnArrayTokenIsAWrongToken(): void
+  {
+    [$captcha, , $post] = $this->solvedCaptcha();
+    $post['_jdzc-token'] = ['x'];
+
+    $this->assertThrows(fn() => $captcha->validate($post), CaptchaValidationException::class, 6, 'Invalid Captcha Token');
   }
 }

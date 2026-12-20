@@ -2,12 +2,19 @@
 
 namespace JDZ\Captcha;
 
+/**
+ * The JSON body of the answer action (a=2): `success`, `errorCode`, `errorMessage`.
+ */
 class CaptchaResponse implements \JsonSerializable
 {
   public bool $success;
   public int $errorCode;
   public string $errorMessage;
 
+  /**
+   * An error code above 0 with a message makes a failure whatever $success says;
+   * a success carries no error.
+   */
   public function __construct(bool $success = false, int $errorCode = 0, string $errorMessage = '')
   {
     if ($errorCode > 0 && '' !== $errorMessage) {
@@ -24,6 +31,11 @@ class CaptchaResponse implements \JsonSerializable
     $this->errorMessage = $errorMessage;
   }
 
+  /**
+   * Returns the response as an array.
+   *
+   * @return array{success: bool, errorCode: int, errorMessage: string}
+   */
   public function toArray(): array
   {
     return [
@@ -33,6 +45,11 @@ class CaptchaResponse implements \JsonSerializable
     ];
   }
 
+  /**
+   * Returns toArray(), for json_encode().
+   *
+   * @return array{success: bool, errorCode: int, errorMessage: string}
+   */
   public function jsonSerialize(): mixed
   {
     return $this->toArray();

@@ -15,7 +15,7 @@ class CaptchaDataTest extends TestCase
     $this->assertEquals(0, $data->get('correctId'));
     $this->assertFalse($data->get('requested'));
     $this->assertFalse($data->get('completed'));
-    $this->assertEquals(0, $data->get('attempts'));
+    $this->assertNull($data->get('attempts'), '2.3.0: the attempt count is per session');
     $this->assertNotEmpty($data->get('ts'));
   }
 
@@ -26,6 +26,7 @@ class CaptchaDataTest extends TestCase
       'requested' => true,
       'completed' => true,
       'attempts' => 3,
+      'attemptsTimeout' => time(),
       'ts' => time() - 3600,
     ]);
 
@@ -34,7 +35,9 @@ class CaptchaDataTest extends TestCase
     $this->assertEquals(0, $data->get('correctId'));
     $this->assertFalse($data->get('requested'));
     $this->assertFalse($data->get('completed'));
-    $this->assertEquals(0, $data->get('attempts'));
+    // 2.3.0: a 2.2 slot's attempt keys are dropped (the count is per session)
+    $this->assertNull($data->get('attempts'));
+    $this->assertNull($data->get('attemptsTimeout'));
     // ts should be reset to current time
     $this->assertEqualsWithDelta(time(), $data->get('ts'), 2);
   }

@@ -272,4 +272,14 @@ class CaptchaHttpHandlerTest extends TestCase
     $this->assertSame(400, $result->status);
     $this->assertSame('', $result->body);
   }
+
+  /** 2.3.0: an identifier no int can hold is a 400 (PHP 8.5 warned on the cast, then the puzzle was created) */
+  public function testActionRejectsAnOutOfRangeIdentifier(): void
+  {
+    [$handler, , $session] = $this->createHandler();
+    $token = $session->get('jdzcaptcha.csrf');
+
+    $this->assertSame(400, $handler->action($this->body(['a' => 1, 'i' => 1e30, 'tk' => $token]), $token)->status);
+    $this->assertSame(400, $handler->image($this->envelope(['i' => 1e30, 'tk' => $token]))->status);
+  }
 }
