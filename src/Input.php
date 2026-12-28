@@ -11,42 +11,42 @@ namespace JDZ\Captcha;
  */
 final class Input
 {
-  /**
-   * A whole number: an int, or a string or float that holds one. Null otherwise.
-   */
-  public static function int(mixed $value): ?int
-  {
-    if (\is_int($value)) {
-      return $value;
+    /**
+     * A whole number: an int, or a string or float that holds one. Null otherwise.
+     */
+    public static function int(mixed $value): ?int
+    {
+        if (\is_int($value)) {
+            return $value;
+        }
+
+        if (\is_string($value) || \is_float($value)) {
+            $int = \filter_var($value, \FILTER_VALIDATE_INT);
+
+            return false === $int ? null : $int;
+        }
+
+        return null;
     }
 
-    if (\is_string($value) || \is_float($value)) {
-      $int = \filter_var($value, \FILTER_VALIDATE_INT);
+    /**
+     * A position in pixels: an int, or a numeric string or float, the fraction cut.
+     * Null for anything else, and for a value beyond a billion pixels.
+     */
+    public static function pixel(mixed $value): ?int
+    {
+        if (\is_int($value)) {
+            return $value;
+        }
 
-      return false === $int ? null : $int;
+        if (\is_float($value) || (\is_string($value) && \is_numeric($value))) {
+            $float = (float) $value;
+
+            if (\is_finite($float) && \abs($float) < 1e9) {
+                return (int) $float;
+            }
+        }
+
+        return null;
     }
-
-    return null;
-  }
-
-  /**
-   * A position in pixels: an int, or a numeric string or float, the fraction cut.
-   * Null for anything else, and for a value beyond a billion pixels.
-   */
-  public static function pixel(mixed $value): ?int
-  {
-    if (\is_int($value)) {
-      return $value;
-    }
-
-    if (\is_float($value) || (\is_string($value) && \is_numeric($value))) {
-      $float = (float) $value;
-
-      if (\is_finite($float) && \abs($float) < 1e9) {
-        return (int) $float;
-      }
-    }
-
-    return null;
-  }
 }

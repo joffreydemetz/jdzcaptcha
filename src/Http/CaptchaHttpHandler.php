@@ -24,132 +24,132 @@ use JDZ\Captcha\Input;
  */
 class CaptchaHttpHandler
 {
-  /**
-   * Wraps a Captcha whose init() has been called.
-   */
-  public function __construct(private Captcha $captcha) {}
+    /**
+     * Wraps a Captcha whose init() has been called.
+     */
+    public function __construct(private Captcha $captcha) {}
 
-  /**
-   * The widget's configuration (POST /captcha/load).
-   */
-  public function load(): HttpResult
-  {
-    return new HttpResult(200, (string) json_encode($this->captcha->getJsConfig()), [
-      'content-type' => 'application/json',
-    ]);
-  }
-
-  /**
-   * The challenge image (GET /captcha/request?payload=...). Single use,
-   * loaded by the widget as a background-image url.
-   *
-   * @param string $rawPayload the urldecoded `payload` query parameter
-   */
-  public function image(string $rawPayload): HttpResult
-  {
-    try {
-      return $this->imageResult($rawPayload);
-    } catch (CaptchaException $e) {
-      return new HttpResult(403);
-    } catch (\Throwable $e) {
-      return new HttpResult(400);
-    }
-  }
-
-  /**
-   * Builds the image result; image() maps the exceptions it throws to a status.
-   *
-   * @throws CaptchaException When the image was already requested or no live puzzle exists under the id.
-   */
-  private function imageResult(string $rawPayload): HttpResult
-  {
-    $payload = $this->payload($rawPayload);
-
-    if (null === ($identifier = Input::int($payload['i'] ?? null))) {
-      return new HttpResult(400);
+    /**
+     * The widget's configuration (POST /captcha/load).
+     */
+    public function load(): HttpResult
+    {
+        return new HttpResult(200, (string) json_encode($this->captcha->getJsConfig()), [
+            'content-type' => 'application/json',
+        ]);
     }
 
-    if (false === $this->captcha->validateToken($payload['tk'] ?? null)) {
-      return new HttpResult(400);
+    /**
+     * The challenge image (GET /captcha/request?payload=...). Single use,
+     * loaded by the widget as a background-image url.
+     *
+     * @param string $rawPayload the urldecoded `payload` query parameter
+     */
+    public function image(string $rawPayload): HttpResult
+    {
+        try {
+            return $this->imageResult($rawPayload);
+        } catch (CaptchaException $e) {
+            return new HttpResult(403);
+        } catch (\Throwable $e) {
+            return new HttpResult(400);
+        }
     }
 
-    $image = $this->captcha->getImage($identifier);
+    /**
+     * Builds the image result; image() maps the exceptions it throws to a status.
+     *
+     * @throws CaptchaException When the image was already requested or no live puzzle exists under the id.
+     */
+    private function imageResult(string $rawPayload): HttpResult
+    {
+        $payload = $this->payload($rawPayload);
 
-    if (false === $image) {
-      return new HttpResult(400);
+        if (null === ($identifier = Input::int($payload['i'] ?? null))) {
+            return new HttpResult(400);
+        }
+
+        if (false === $this->captcha->validateToken($payload['tk'] ?? null)) {
+            return new HttpResult(400);
+        }
+
+        $image = $this->captcha->getImage($identifier);
+
+        if (false === $image) {
+            return new HttpResult(400);
+        }
+
+        ob_start();
+        imagepng($image);
+
+        return new HttpResult(200, (string) ob_get_clean(), [
+            'content-type' => 'image/png',
+        ]);
     }
 
-    ob_start();
-    imagepng($image);
+    /**
+     * The widget's ajax actions (POST /captcha/request): a=1 image hashes,
+     * a=2 answer selection, a=3 interaction timeout.
+     *
+     * @param string $rawBody     the raw JSON request body ({"payload": "<base64>"})
+     * @param string $headerToken the X-JdzCaptcha-Token header value
+     */
+    public function action(string $rawBody, string $headerToken): HttpResult
+    {
+        try {
+            $body = json_decode($rawBody, true);
+            $payload = $this->payload(\is_array($body) ? (string) ($body['payload'] ?? '') : '');
 
-    return new HttpResult(200, (string) ob_get_clean(), [
-      'content-type' => 'image/png',
-    ]);
-  }
+            $action = Input::int($payload['a'] ?? null);
+            $identifier = Input::int($payload['i'] ?? null);
 
-  /**
-   * The widget's ajax actions (POST /captcha/request): a=1 image hashes,
-   * a=2 answer selection, a=3 interaction timeout.
-   *
-   * @param string $rawBody     the raw JSON request body ({"payload": "<base64>"})
-   * @param string $headerToken the X-JdzCaptcha-Token header value
-   */
-  public function action(string $rawBody, string $headerToken): HttpResult
-  {
-    try {
-      $body = json_decode($rawBody, true);
-      $payload = $this->payload(\is_array($body) ? (string) ($body['payload'] ?? '') : '');
+            if (null === $action || null === $identifier) {
+                return new HttpResult(400);
+            }
 
-      $action = Input::int($payload['a'] ?? null);
-      $identifier = Input::int($payload['i'] ?? null);
+            if (false === $this->captcha->validateToken($payload['tk'] ?? null, $headerToken)) {
+                return new HttpResult(400);
+            }
 
-      if (null === $action || null === $identifier) {
-        return new HttpResult(400);
-      }
+            switch ($action) {
+                // requesting the image hashes
+                case 1:
+                    $data = $this->captcha->getCaptchaData((string) $this->captcha->getConfig()->get('theme'), $identifier);
 
-      if (false === $this->captcha->validateToken($payload['tk'] ?? null, $headerToken)) {
-        return new HttpResult(400);
-      }
+                    return new HttpResult(200, $data, ['content-type' => 'text/plain']);
 
-      switch ($action) {
-        // requesting the image hashes
-        case 1:
-          $data = $this->captcha->getCaptchaData((string) $this->captcha->getConfig()->get('theme'), $identifier);
+                    // setting the user's choice
+                case 2:
+                    $result = true === $this->captcha->setSelectedAnswer($payload)
+                      ? new CaptchaResponse(true)
+                      : new CaptchaResponse(false, 100, 'Bad user choice');
 
-          return new HttpResult(200, $data, ['content-type' => 'text/plain']);
+                    return new HttpResult(200, (string) json_encode($result), ['content-type' => 'application/json']);
 
-          // setting the user's choice
-        case 2:
-          $result = true === $this->captcha->setSelectedAnswer($payload)
-            ? new CaptchaResponse(true)
-            : new CaptchaResponse(false, 100, 'Bad user choice');
+                    // captcha interaction time expired
+                case 3:
+                    $this->captcha->invalidate($identifier);
 
-          return new HttpResult(200, (string) json_encode($result), ['content-type' => 'application/json']);
+                    return new HttpResult(200);
+            }
 
-          // captcha interaction time expired
-        case 3:
-          $this->captcha->invalidate($identifier);
-
-          return new HttpResult(200);
-      }
-
-      return new HttpResult(400);
-    } catch (\Throwable $e) {
-      return new HttpResult(400);
-    }
-  }
-
-  /**
-   * The widget's base64(json) payload envelope; [] on anything malformed.
-   */
-  private function payload(string $payload): array
-  {
-    if ('' === $payload || false === ($decoded = base64_decode($payload, true))) {
-      return [];
+            return new HttpResult(400);
+        } catch (\Throwable $e) {
+            return new HttpResult(400);
+        }
     }
 
-    $data = json_decode($decoded, true);
+    /**
+     * The widget's base64(json) payload envelope; [] on anything malformed.
+     */
+    private function payload(string $payload): array
+    {
+        if ('' === $payload || false === ($decoded = base64_decode($payload, true))) {
+            return [];
+        }
 
-    return \is_array($data) ? $data : [];
-  }
+        $data = json_decode($decoded, true);
+
+        return \is_array($data) ? $data : [];
+    }
 }

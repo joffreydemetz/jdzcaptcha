@@ -8,12 +8,12 @@ namespace JDZ\Captcha\Http;
  */
 class HttpResult
 {
-  /**
-   * @param array<string,string> $headers lowercase header name => value
-   */
-  public function __construct(
-    public readonly int $status,
-    public readonly string $body = '',
-    public readonly array $headers = []
-  ) {}
+    /**
+     * @param array<string,string> $headers lowercase header name => value
+     */
+    public function __construct(
+        public readonly int $status,
+        public readonly string $body = '',
+        public readonly array $headers = [],
+    ) {}
 }
