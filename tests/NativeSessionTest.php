@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\Captcha;

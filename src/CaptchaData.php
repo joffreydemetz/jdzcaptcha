@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha;
 
 use JDZ\Utils\Data as jData;
@@ -11,7 +13,6 @@ use JDZ\Utils\Data as jData;
  */
 class CaptchaData extends jData
 {
-    public int $id;
     protected int $validForMinutes = 30;
 
     /**
@@ -19,10 +20,10 @@ class CaptchaData extends jData
      *
      * @param array<string, mixed> $data the stored session slot
      */
-    public function __construct(int $id, array $data = [])
-    {
-        $this->id = $id;
-
+    public function __construct(
+        public readonly int $id,
+        array $data = [],
+    ) {
         if ($data) {
             $this->sets($data);
         } else {
@@ -35,24 +36,14 @@ class CaptchaData extends jData
      */
     public function isExpired(): bool
     {
-        $from_time = $this->get('ts');
-        $to_time = time();
-        $diff_minutes = round(abs($from_time - $to_time) / 60, 2);
-
-        if ($diff_minutes >= $this->validForMinutes) {
-            return true;
-        }
-
-        return false;
+        return round(abs($this->getInt('ts') - time()) / 60, 2) >= $this->validForMinutes;
     }
 
     /**
      * Resets the puzzle: no icons, no answer, not requested, not completed, `ts` set to now.
      * Also drops the attempt keys a 2.2 slot carried.
-     *
-     * @return $this
      */
-    public function clear()
+    public function clear(): static
     {
         $this->erase('icons');
         $this->erase('iconIds');

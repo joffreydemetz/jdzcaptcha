@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha;
 
 use JDZ\Captcha\Exception\CaptchaException;
@@ -22,9 +24,7 @@ class CaptchaConfig extends jData
      */
     public function __construct()
     {
-        $configFilePath = realpath(__DIR__ . '/../assets/config.yml');
-
-        $this->loadFromFile($configFilePath);
+        $this->loadFromFile(__DIR__ . '/../assets/config.yml');
         $this->set('iconPath', __DIR__ . '/../assets/jdzcaptcha');
         $this->set('placeholder', __DIR__ . '/../assets/jdzcaptcha/placeholder.png');
 
@@ -35,16 +35,15 @@ class CaptchaConfig extends jData
     /**
      * Merges a YAML file into the config, its keys flattened to dot paths.
      *
-     * @return $this
      * @throws CaptchaException When the file cannot be read or parsed.
      */
-    public function loadFromFile(string $path)
+    public function loadFromFile(string $path): static
     {
         try {
             $data = (array) Yaml::parseFile($path);
             $this->sets($this->toDot($data));
         } catch (\Throwable $e) {
-            throw new CaptchaException('Unable to parse the YAML application config : ' . $e->getMessage());
+            throw new CaptchaException('Unable to parse the YAML application config : ' . $e->getMessage(), 0, $e);
         }
 
         return $this;
@@ -83,7 +82,7 @@ class CaptchaConfig extends jData
             throw new CaptchaException('Invalid iconPath: ' . $this->getIconSetPath(false));
         }
 
-        $placeholder = realpath($this->get('placeholder'));
+        $placeholder = realpath((string) $this->get('placeholder'));
         if (!$placeholder || !is_file($placeholder)) {
             throw new CaptchaException('Invalid placeholder path: ' . $this->get('placeholder'));
         }

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha;
 
 use JDZ\Captcha\Exception\CaptchaException;
@@ -19,28 +21,25 @@ use JDZ\Captcha\Session\NativeSession;
 class Captcha
 {
     /** The most puzzles a session keeps: past it, a new one drops the oldest. */
-    private const MAX_PUZZLES = 10;
+    private const int MAX_PUZZLES = 10;
 
-    /** @deprecated since 2.3.0, private in 3.0.0: use getConfig() */
-    public CaptchaConfig $config;
-    /** @deprecated since 2.3.0, private in 3.0.0: use getToken() */
-    public CaptchaToken $token;
-    /** @deprecated since 2.3.0, private in 3.0.0 (the state of the current puzzle) */
-    public CaptchaData $data;
-
-    private CaptchaSessionInterface $session;
-    private string $nS;
-    private \Random\Randomizer $random;
+    private CaptchaToken $token;
+    /** The state of the current puzzle. */
+    private CaptchaData $data;
+    private readonly CaptchaSessionInterface $session;
+    private readonly string $nS;
+    private readonly \Random\Randomizer $random;
 
     /**
      * Uses a NativeSession (which starts the PHP session) when no adapter is given.
      * Reads the `nameSpace` config key.
      */
-    public function __construct(CaptchaConfig $config, ?CaptchaSessionInterface $session = null)
-    {
-        $this->config = $config;
+    public function __construct(
+        private readonly CaptchaConfig $config,
+        ?CaptchaSessionInterface $session = null,
+    ) {
         $this->session = $session ?? new NativeSession();
-        $this->nS = $this->config->get('nameSpace');
+        $this->nS = (string) $this->config->get('nameSpace');
         // the default engine is the CSPRNG
         $this->random = new \Random\Randomizer();
     }
@@ -63,10 +62,8 @@ class Captcha
      */
     public function init(): static
     {
-        $this->token = new CaptchaToken(
-            $this->config->getBool('token'),
-            $this->session->get($this->nS . '.csrf'),
-        );
+        $token = $this->session->get($this->nS . '.csrf');
+        $this->token = new CaptchaToken(is_string($token) ? $token : null);
 
         $this->session->set($this->nS . '.csrf', $this->token->make());
 
@@ -134,7 +131,7 @@ class Captcha
         }
 
         // Number of times the correct image will be placed onto the placeholder.
-        $correctIconAmount = $this->random->getInt(1, $this->config->getArray('sizes')[$iconAmount]['correctMax']);
+        $correctIconAmount = $this->random->getInt(1, (int) $this->config->getArray('sizes')[$iconAmount]['correctMax']);
         $totalIconAmount = $this->calculateIconAmounts($iconAmount, $correctIconAmount);
         $totalIconAmount[] = $correctIconAmount;
 
@@ -197,17 +194,17 @@ class Captcha
         $fields = $this->config->getArray('fields');
 
         if (empty($post)) {
-            throw new CaptchaValidationException($this->config->get('messages.empty_form'), 3);
+            throw new CaptchaValidationException($this->message('messages.empty_form'), 3);
         }
 
         $identifier = Input::int($post[$fields['id']] ?? null);
 
         if (null === $identifier) {
-            throw new CaptchaValidationException($this->config->get('messages.invalid_id'), 4);
+            throw new CaptchaValidationException($this->message('messages.invalid_id'), 4);
         }
 
         if (!isset($post[$fields['honeypot']]) || !empty($post[$fields['honeypot']])) {
-            throw new CaptchaValidationException($this->config->get('messages.invalid_id'), 5);
+            throw new CaptchaValidationException($this->message('messages.invalid_id'), 5);
         }
 
         // a token posted as an array is no token
@@ -215,27 +212,27 @@ class Captcha
         $token = is_string($token) ? $token : null;
 
         if (!$this->validateToken($token)) {
-            throw new CaptchaValidationException($this->config->get('messages.form_token'), 6);
+            throw new CaptchaValidationException($this->message('messages.form_token'), 6);
         }
 
         if (false === $this->session->has($this->nS . '.' . $identifier)) {
-            throw new CaptchaValidationException($this->config->get('messages.invalid_id'), 4);
+            throw new CaptchaValidationException($this->message('messages.invalid_id'), 4);
         }
 
         $this->createCaptchaData($identifier);
 
         // the slot outlives a spent puzzle (without its icons): no icons, no puzzle
         if (!$this->data->get('icons')) {
-            throw new CaptchaValidationException($this->config->get('messages.invalid_id'), 4);
+            throw new CaptchaValidationException($this->message('messages.invalid_id'), 4);
         }
 
         if (empty($post[$fields['selection']]) || !is_string($post[$fields['selection']])) {
-            throw new CaptchaValidationException($this->config->get('messages.no_selection'), 2);
+            throw new CaptchaValidationException($this->message('messages.no_selection'), 2);
         }
 
         $icons = (array) $this->data->get('icons');
 
-        $selection = array_map([Input::class, 'pixel'], explode(',', $post[$fields['selection']]));
+        $selection = array_map(Input::pixel(...), explode(',', $post[$fields['selection']]));
         if (count($selection) === 3 && !in_array(null, $selection, true)) {
             $clickedPosition = $this->determineClickedIcon($selection[0], $selection[1], $selection[2], count($icons));
         }
@@ -243,7 +240,7 @@ class Captcha
         if (false === $this->data->get('completed') || !isset($clickedPosition, $icons[$clickedPosition]) || $icons[$clickedPosition] !== $this->data->get('correctId')) {
             $this->spendPuzzle();
 
-            throw new CaptchaValidationException($this->config->get('messages.wrong_icon'), 1);
+            throw new CaptchaValidationException($this->message('messages.wrong_icon'), 1);
         }
 
         $this->session->remove($this->nS . '.' . $identifier);
@@ -332,6 +329,14 @@ class Captcha
         ]);
 
         $this->session->set($this->nS . '.' . $this->data->id, $this->data->all());
+    }
+
+    /**
+     * A message of the configuration, '' when it has none.
+     */
+    private function message(string $key): string
+    {
+        return (string) $this->config->get($key);
     }
 
     /**
@@ -451,18 +456,18 @@ class Captcha
      */
     public function generateImage(): \GdImage|false
     {
-        $placeholderPath = realpath($this->config->get('placeholder'));
+        $placeholderPath = (string) realpath((string) $this->config->get('placeholder'));
         $iconPath = $this->config->getIconSetPath();
 
         $placeholder = imagecreatefrompng($placeholderPath);
 
         $iconImages = [];
         foreach ($this->data->get('iconIds') as $id) {
-            $iconImages[$id] = imagecreatefrompng(realpath($iconPath . '/icon-' . $id . '.png'));
+            $iconImages[$id] = imagecreatefrompng((string) realpath($iconPath . '/icon-' . $id . '.png'));
         }
 
         $iconCount = count($this->data->get('icons'));
-        $iconSize = $this->config->getArray('sizes')[$iconCount]['size'];
+        $iconSize = (int) $this->config->getArray('sizes')[$iconCount]['size'];
         $iconOffset = (int) ((($this->config->getInt('container.width') / $iconCount) - 30) / 2);
         $iconOffsetAdd = (int) (($this->config->getInt('container.width') / $iconCount) - $iconSize);
         $iconLineSize = (int) ($this->config->getInt('container.width') / $iconCount);
@@ -486,7 +491,7 @@ class Captcha
                 }
             }
 
-            $borderColor = imagecolorallocate($placeholder, $color[0], $color[1], $color[2]);
+            $borderColor = imagecolorallocate($placeholder, ...array_map(intval(...), array_values($color)));
         }
 
         $xOffset = $iconOffset;
@@ -528,6 +533,8 @@ class Captcha
         $sessionData = $this->session->all();
 
         foreach ($sessionData as $key => $value) {
+            $key = (string) $key; // another part of the site may use a number
+
             if (!preg_match("/^" . preg_quote($this->nS, "/") . "\.(.+)$/", $key, $m)) {
                 continue;
             }
@@ -584,7 +591,9 @@ class Captcha
      */
     protected function createCaptchaData(int $identifier = 0): void
     {
-        $this->data = new CaptchaData($identifier, $this->session->get($this->nS . '.' . $identifier, []));
+        $stored = $this->session->get($this->nS . '.' . $identifier);
+
+        $this->data = new CaptchaData($identifier, is_array($stored) ? $stored : []);
     }
 
     /**

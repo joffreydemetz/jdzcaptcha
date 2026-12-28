@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Http;
 
 use JDZ\Captcha\Captcha;
@@ -27,7 +29,7 @@ class CaptchaHttpHandler
     /**
      * Wraps a Captcha whose init() has been called.
      */
-    public function __construct(private Captcha $captcha) {}
+    public function __construct(private readonly Captcha $captcha) {}
 
     /**
      * The widget's configuration (POST /captcha/load).
@@ -69,7 +71,7 @@ class CaptchaHttpHandler
             return new HttpResult(400);
         }
 
-        if (false === $this->captcha->validateToken($payload['tk'] ?? null)) {
+        if (false === $this->captcha->validateToken($this->token($payload))) {
             return new HttpResult(400);
         }
 
@@ -98,7 +100,8 @@ class CaptchaHttpHandler
     {
         try {
             $body = json_decode($rawBody, true);
-            $payload = $this->payload(\is_array($body) ? (string) ($body['payload'] ?? '') : '');
+            $payload = \is_array($body) ? ($body['payload'] ?? '') : '';
+            $payload = $this->payload(\is_string($payload) ? $payload : '');
 
             $action = Input::int($payload['a'] ?? null);
             $identifier = Input::int($payload['i'] ?? null);
@@ -107,7 +110,7 @@ class CaptchaHttpHandler
                 return new HttpResult(400);
             }
 
-            if (false === $this->captcha->validateToken($payload['tk'] ?? null, $headerToken)) {
+            if (false === $this->captcha->validateToken($this->token($payload), $headerToken)) {
                 return new HttpResult(400);
             }
 
@@ -151,5 +154,17 @@ class CaptchaHttpHandler
         $data = json_decode($decoded, true);
 
         return \is_array($data) ? $data : [];
+    }
+
+    /**
+     * The token of a payload; one that is no text is no token.
+     *
+     * @param array<mixed> $payload
+     */
+    private function token(array $payload): ?string
+    {
+        $token = $payload['tk'] ?? null;
+
+        return \is_string($token) ? $token : null;
     }
 }

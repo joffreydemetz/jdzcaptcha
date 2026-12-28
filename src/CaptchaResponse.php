@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha;
 
 /**
  * The JSON body of the answer action (a=2): `success`, `errorCode`, `errorMessage`.
  */
-class CaptchaResponse implements \JsonSerializable
+final readonly class CaptchaResponse implements \JsonSerializable
 {
     public bool $success;
     public int $errorCode;
@@ -50,7 +52,7 @@ class CaptchaResponse implements \JsonSerializable
      *
      * @return array{success: bool, errorCode: int, errorMessage: string}
      */
-    public function jsonSerialize(): mixed
+    public function jsonSerialize(): array
     {
         return $this->toArray();
     }

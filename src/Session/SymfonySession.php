@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Session;
 
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -9,15 +11,10 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  */
 class SymfonySession implements CaptchaSessionInterface
 {
-    private SessionInterface $session;
-
     /**
      * Wraps the request's Symfony session.
      */
-    public function __construct(SessionInterface $session)
-    {
-        $this->session = $session;
-    }
+    public function __construct(private readonly SessionInterface $session) {}
 
     /**
      * Returns the session attribute, or $default when it is absent.

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\Captcha;
@@ -985,5 +987,53 @@ class CaptchaTest extends TestCase
         $post['_jdzc-token'] = ['x'];
 
         $this->assertThrows(fn() => $captcha->validate($post), CaptchaValidationException::class, 6, 'Invalid Captcha Token');
+    }
+
+    // -- 3.0.0 ---------------------------------------------------------------
+
+    public function testTheSessionOfTheSiteIsNotTrusted(): void
+    {
+        [$captcha, $session] = $this->createCaptcha();
+        $session->set('5', 'a number for a key');
+        $session->set('jdzcaptcha.csrf', ['not a token']);
+        $session->set('jdzcaptcha.7', 'not a puzzle');
+
+        $captcha->init();
+
+        $this->assertSame(40, strlen($captcha->getToken()->make()));
+        $this->assertSame('a number for a key', $session->get('5'));
+        $this->assertFalse($session->has('jdzcaptcha.7'));
+
+        $session->set('jdzcaptcha.8', 'not a puzzle');
+        $this->assertFalse($captcha->setSelectedAnswer(['i' => 8, 'x' => 10, 'y' => 10, 'w' => 320]));
+    }
+
+    public function testTheBorderColourMayBeGivenAsText(): void
+    {
+        [$captcha] = $this->createInitializedCaptcha(['image.border' => true, 'themes.light.border' => ['10', '20', '30']]);
+        $captcha->getCaptchaData('light', 1);
+        $image = $captcha->getImage(1);
+
+        $this->assertInstanceOf(\GdImage::class, $image);
+        $found = false;
+        for ($x = 0; $x < imagesx($image); $x++) {
+            $rgb = imagecolorsforindex($image, (int) imagecolorat($image, $x, 49));
+            $found = $found || [10, 20, 30] === [$rgb['red'], $rgb['green'], $rgb['blue']];
+        }
+        $this->assertTrue($found);
+    }
+
+    public function testAMessageMissingFromTheConfigIsEmpty(): void
+    {
+        [$captcha] = $this->createInitializedCaptcha(['messages.empty_form' => null]);
+
+        $this->assertThrows(fn() => $captcha->validate([]), CaptchaValidationException::class, 3, '');
+    }
+
+    public function testTheStateIsPrivate(): void
+    {
+        foreach (['config', 'token', 'data'] as $property) {
+            $this->assertTrue((new \ReflectionProperty(Captcha::class, $property))->isPrivate(), $property);
+        }
     }
 }

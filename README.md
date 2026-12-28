@@ -6,11 +6,11 @@ See [jdzcaptcha.joffreydemetz.com](https://jdzcaptcha.joffreydemetz.com) for mor
 
 ## Requirements
 
-- PHP >= 8.2, tested on 8.2 to 8.6 (3.0.0 will require PHP 8.5: see [UPGRADE.md](UPGRADE.md))
+- PHP >= 8.5, tested on 8.5 and 8.6; on PHP 8.2 to 8.4, use `^2.3`
 - GD extension (`ext-gd`)
 - [`jdz/data`](https://jdz.joffreydemetz.com/data) ^2.0
-- `symfony/yaml` ^7.4.23
-- Optional: `symfony/http-foundation` ^7.4.27 for the `SymfonySession` adapter
+- `symfony/yaml` ^7.4.23 or ^8.1.11
+- Optional: `symfony/http-foundation` ^7.4.27 or ^8.2.2 for the `SymfonySession` adapter
 
 ## Installation
 
@@ -204,7 +204,7 @@ composer test
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 3.0.0 changes.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) to move from 2.x to 3.0.0.
 
 ## Acknowledgements
 

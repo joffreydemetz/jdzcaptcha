@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\Captcha;
@@ -281,5 +283,26 @@ class CaptchaHttpHandlerTest extends TestCase
 
         $this->assertSame(400, $handler->action($this->body(['a' => 1, 'i' => 1e30, 'tk' => $token]), $token)->status);
         $this->assertSame(400, $handler->image($this->envelope(['i' => 1e30, 'tk' => $token]))->status);
+    }
+
+    /** strict_types: what a visitor sends in place of a text is a refusal, never a warning */
+    public function testAPayloadOfAnotherShapeIsRefused(): void
+    {
+        [$handler, $captcha] = $this->createHandler();
+        $token = $captcha->getToken()->make();
+
+        foreach ([['x'], 5, true, null] as $odd) {
+            $this->assertSame(400, $handler->action((string) json_encode(['payload' => $odd]), $token)->status);
+            $this->assertSame(400, $handler->action($this->body(['a' => 1, 'i' => 1, 'tk' => $odd]), $token)->status);
+            $this->assertSame(400, $handler->image($this->envelope(['i' => 1, 'tk' => $odd]))->status);
+        }
+        $this->assertSame(400, $handler->action('"text"', $token)->status);
+    }
+
+    public function testATokenThatIsNoTextIsReadAsNoneWhenTheCheckIsOff(): void
+    {
+        [$handler] = $this->createHandler(['token' => false]);
+
+        $this->assertSame(200, $handler->action($this->body(['a' => 1, 'i' => 1, 'tk' => ['x']]), '')->status);
     }
 }

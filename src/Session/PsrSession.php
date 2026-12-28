@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Session;
 
 /**
@@ -47,6 +49,6 @@ class PsrSession implements CaptchaSessionInterface
      */
     public function all(): array
     {
-        return $_SESSION;
+        return $_SESSION ?? [];
     }
 }

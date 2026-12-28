@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\CaptchaToken;
@@ -9,7 +11,7 @@ class CaptchaTokenTest extends TestCase
 {
     public function testMakeGeneratesToken(): void
     {
-        $token = new CaptchaToken(true, null);
+        $token = new CaptchaToken();
         $value = $token->make();
 
         $this->assertNotEmpty($value);
@@ -18,7 +20,7 @@ class CaptchaTokenTest extends TestCase
 
     public function testMakeReturnsSameValueOnSecondCall(): void
     {
-        $token = new CaptchaToken(true, null);
+        $token = new CaptchaToken();
         $first = $token->make();
         $second = $token->make();
 
@@ -27,42 +29,14 @@ class CaptchaTokenTest extends TestCase
 
     public function testMakeReturnsExistingValue(): void
     {
-        $token = new CaptchaToken(true, 'existing-token');
+        $token = new CaptchaToken('existing-token');
         $this->assertEquals('existing-token', $token->make());
     }
 
-    public function testValidateWhenInactive(): void
+    public function testTheTokenAsText(): void
     {
-        $token = new CaptchaToken(false, 'some-value');
-
-        // When token validation is disabled, always returns true
-        $this->assertTrue($token->validate('wrong-value'));
-        $this->assertTrue($token->validate(null));
-    }
-
-    public function testValidatePayloadToken(): void
-    {
-        $token = new CaptchaToken(true, 'secret');
-
-        $this->assertTrue($token->validate('secret'));
-        $this->assertFalse($token->validate('wrong'));
-        $this->assertFalse($token->validate(null));
-    }
-
-    public function testValidateWithHeaderToken(): void
-    {
-        $token = new CaptchaToken(true, 'secret');
-
-        $this->assertTrue($token->validate('secret', 'secret'));
-        $this->assertFalse($token->validate('secret', 'wrong'));
-        $this->assertFalse($token->validate('wrong', 'secret'));
-    }
-
-    public function testValidateWithEmptySessionToken(): void
-    {
-        $token = new CaptchaToken(true, null);
-
-        // Empty session token should fail even with matching payload
-        $this->assertFalse($token->validate(null));
+        $token = new CaptchaToken();
+        $this->assertSame('', (string) $token);
+        $this->assertSame($token->make(), (string) $token);
     }
 }

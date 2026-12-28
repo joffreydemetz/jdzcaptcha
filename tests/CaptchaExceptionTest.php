@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\Exception\CaptchaException;
@@ -41,5 +43,14 @@ class CaptchaExceptionTest extends TestCase
             'error' => 2,
             'error_message' => 'Aucune image sélectionnée',
         ], json_decode((string) base64_decode($e->toResponse(), true), true));
+    }
+
+    /** 3.0.0: json_encode() gave false, which a string return refuses */
+    public function testAMessageThatIsNotUtf8(): void
+    {
+        $e = new CaptchaException("caf\xE9", 1);
+
+        $this->assertSame("caf\u{FFFD}", json_decode($e->toJson(), true)['errorMessage']);
+        $this->assertSame($e->toJson(), base64_decode($e->toResponse(), true));
     }
 }

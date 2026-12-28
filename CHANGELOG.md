@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0 — 2026-12-28
+
+Requires PHP 8.5 (tested on 8.5 and 8.6) and `jdz/data ^3.0`; `symfony/yaml` and `symfony/http-foundation` 8 are accepted next to 7.4. Read [UPGRADE.md](UPGRADE.md) before moving from 2.x. The puzzles, the images and the answers of the endpoints do not change.
+
+- `Captcha::$config`, `$token` and `$data` are private: `getConfig()`, `getToken()`.
+- `CaptchaToken` holds the token only: `new CaptchaToken($value)`, `make()`, `(string)`. `validate()`, deprecated since 2.3.0, and the `$active` flag it read are removed: `Captcha::validateToken()` is the check.
+- `CaptchaResponse` and `HttpResult` are `final readonly`, `CaptchaToken` is `final`; `CaptchaData::$id` is readonly.
+- Every file declares `strict_types=1`. Input of another shape stays a refusal: a payload or a token that is no text is a 400, a session entry the site or an older version left in another shape is read as none.
+- `CaptchaException::toJson()` replaces a byte that is not UTF-8 (`json_encode()` gave `false`, so an empty answer).
+- `CaptchaConfig::loadFromFile()` keeps the parser's exception as the previous one.
+- `NativeSession::all()` and `PsrSession::all()` return `[]` when no session is open.
+- PHPUnit 13.
+
 ## 2.3.0 — 2026-12-20
 
 PHP 8.2 to 8.6 compatibility; still `php >=8.2`. Read [UPGRADE.md](UPGRADE.md) for what 3.0.0 changes.

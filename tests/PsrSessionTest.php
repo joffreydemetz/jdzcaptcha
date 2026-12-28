@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Tests;
 
 use JDZ\Captcha\Session\PsrSession;
@@ -54,5 +56,13 @@ class PsrSessionTest extends TestCase
 
         $this->assertArrayNotHasKey('jdzcaptcha.csrf', $_SESSION);
         $this->assertFalse($session->has('jdzcaptcha.csrf'));
+    }
+
+    public function testWithoutASessionThereIsNothing(): void
+    {
+        unset($_SESSION);
+
+        $this->assertSame([], (new PsrSession())->all());
+        $this->assertNull((new PsrSession())->get('x'));
     }
 }

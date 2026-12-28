@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Captcha\Exception;
 
 /**
@@ -25,11 +27,11 @@ class CaptchaException extends \Exception
     }
 
     /**
-     * Returns toArray() encoded as JSON.
+     * Returns toArray() encoded as JSON; a byte that is not UTF-8 becomes U+FFFD.
      */
     public function toJson(): string
     {
-        return json_encode($this->toArray());
+        return json_encode($this->toArray(), \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_THROW_ON_ERROR);
     }
 
     /**
